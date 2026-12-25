@@ -66,7 +66,7 @@ impl AgentId {
     }
 
     fn command(self) -> Result<String> {
-        Ok(hooks::command(&paths::sibling_binary("petd")?, self.key()))
+        Ok(hooks::command(&paths::own_binary()?, self.key()))
     }
 
     pub fn status(self) -> HookStatus {

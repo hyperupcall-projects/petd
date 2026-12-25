@@ -9,13 +9,13 @@ use std::{
     thread,
 };
 
-use eframe::egui::{self, RichText, Ui, Vec2};
-use image::{RgbaImage, imageops};
-use petd::{
+use crate::{
     anim::{CELL_H, CELL_W, COLUMNS, Layout, ROWS_V1, ROWS_V2},
     pets,
     sources::{PAGE_SIZE, Page, RemotePet, SourceId},
 };
+use eframe::egui::{self, RichText, Ui, Vec2};
+use image::{RgbaImage, imageops};
 
 use super::{Settings, widgets::*};
 

@@ -35,7 +35,7 @@ impl Entry {
                 _ => Ok(()),
             };
         }
-        let exe = quote(&paths::sibling_binary("petd")?.to_string_lossy());
+        let exe = quote(&paths::own_binary()?.to_string_lossy());
         let mut entry = format!(
             "[Desktop Entry]\nType=Application\nName=petd\nComment=Desktop pet\nExec={exe}\n"
         );

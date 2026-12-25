@@ -4,20 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
 description = "A native Wayland desktop pet that reacts to Claude Code and Codex"
-default-run = "petd"
 publish = false
-
-[lib]
-name = "petd"
-path = "src/lib.rs"
-
-[[bin]]
-name = "petd"
-path = "src/main.rs"
-
-[[bin]]
-name = "petd-settings"
-path = "src/bin/petd-settings/main.rs"
 
 [dependencies]
 anyhow = "1"

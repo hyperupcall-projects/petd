@@ -11,9 +11,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use anyhow::Result;
-use eframe::egui::{self, RichText};
-use petd::{
+use crate::{
     config::Config,
     entries::Entry,
     ipc::{self, Request},
@@ -21,11 +19,14 @@ use petd::{
     pets::{self, Manifest},
     reminders::Reminder,
 };
+use anyhow::{Result, anyhow};
+use clap::ValueEnum;
+use eframe::egui::{self, RichText};
 
 use gallery::Gallery;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Tab {
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Tab {
     General,
     Pets,
     Get,
@@ -34,12 +35,12 @@ enum Tab {
 }
 
 impl Tab {
-    const ALL: [(Self, &str, &str); 5] = [
-        (Self::General, "general", "General"),
-        (Self::Pets, "pets", "Pets"),
-        (Self::Get, "get", "Get new pets"),
-        (Self::Reminders, "reminders", "Reminders"),
-        (Self::Integrations, "integrations", "Integrations"),
+    const ALL: [(Self, &str); 5] = [
+        (Self::General, "General"),
+        (Self::Pets, "Pets"),
+        (Self::Get, "Get new pets"),
+        (Self::Reminders, "Reminders"),
+        (Self::Integrations, "Integrations"),
     ];
 }
 
@@ -83,9 +84,8 @@ enum Repeats {
     Daily,
 }
 
-fn main() -> eframe::Result {
-    let wanted = std::env::args().nth(1).unwrap_or_default();
-    let tab = Tab::ALL.iter().find(|(_, key, _)| *key == wanted).map_or(Tab::General, |t| t.0);
+/// Shows the window until it is closed.
+pub fn run(tab: Tab) -> Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             // Matches petd.desktop, which has the icon.
@@ -102,6 +102,7 @@ fn main() -> eframe::Result {
             Ok(Box::new(Settings::new(tab, &cc.egui_ctx)))
         }),
     )
+    .map_err(|e| anyhow!("cannot open the settings window: {e}"))
 }
 
 fn modified() -> Option<SystemTime> {
@@ -226,7 +227,7 @@ impl eframe::App for Settings {
                 }
             });
             ui.add_space(10.0);
-            for (tab, _, label) in Tab::ALL {
+            for (tab, label) in Tab::ALL {
                 if tab == Tab::Get && !self.config.installer.enabled {
                     continue;
                 }
@@ -247,7 +248,7 @@ impl eframe::App for Settings {
                 widgets::notice(ui, |ui| {
                     ui.label("Your pet isn't running.");
                     if ui.button("Start it").clicked() {
-                        let start = paths::sibling_binary("petd")
+                        let start = paths::own_binary()
                             .and_then(|petd| Ok(std::process::Command::new(petd).spawn()?));
                         self.attempt(start.map(drop));
                     }

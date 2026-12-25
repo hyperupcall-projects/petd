@@ -50,10 +50,13 @@ pub fn socket() -> PathBuf {
     env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(state_dir).join("petd.sock")
 }
 
-/// A binary that ships next to the running one (`petd` <-> `petd-settings`).
-pub fn sibling_binary(name: &str) -> Result<PathBuf> {
-    let exe = env::current_exe().context("cannot locate the running binary")?;
-    Ok(exe.with_file_name(name))
+/// The petd program itself.
+pub fn own_binary() -> Result<PathBuf> {
+    let exe = env::current_exe().context("cannot locate the running program")?;
+    // Linux adds this once the file is replaced, for example by an upgrade while
+    // petd runs. The new file is the one to use.
+    let name = exe.to_string_lossy();
+    Ok(name.strip_suffix(" (deleted)").map(PathBuf::from).unwrap_or(exe))
 }
 
 /// Replaces `path` atomically. Symlinks are followed, so dotfile setups keep

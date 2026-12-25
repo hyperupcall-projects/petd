@@ -451,9 +451,9 @@ impl App {
             let _ = old.kill();
             let _ = old.wait();
         }
-        let child = paths::sibling_binary("petd-settings").and_then(|binary| {
+        let child = paths::own_binary().and_then(|binary| {
             std::process::Command::new(&binary)
-                .arg(tab)
+                .args(["settings", tab])
                 .spawn()
                 .with_context(|| format!("cannot start {}", binary.display()))
         });

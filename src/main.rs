@@ -10,9 +10,10 @@ use petd::{
     install,
     integrations::{self, AgentId, HookStatus},
     ipc::{self, Request},
-    paths, pets,
+    pets,
     reminders::{self, Reminder, Repeat},
     sessions::{AgentEvent, EventKind},
+    settings,
     sources::{self, SourceId},
 };
 
@@ -37,7 +38,10 @@ enum Command {
     /// Print what the pet is doing, as JSON
     Status,
     /// Open the settings window
-    Settings,
+    Settings {
+        #[arg(default_value = "general")]
+        tab: settings::Tab,
+    },
     /// Make the pet say something
     Say { text: String },
     /// Play an animation, such as waving or jumping
@@ -132,11 +136,8 @@ fn run(cli: Cli) -> Result<ExitCode> {
             return Ok(ExitCode::SUCCESS);
         }
         Some(Command::Run { command }) => return run_command(&command),
-        Some(Command::Settings) => {
-            let binary = paths::sibling_binary("petd-settings")?;
-            std::process::Command::new(&binary)
-                .spawn()
-                .with_context(|| format!("cannot start {}", binary.display()))?;
+        Some(Command::Settings { tab }) => {
+            settings::run(tab)?;
             return Ok(ExitCode::SUCCESS);
         }
         Some(Command::Pets(command)) => {

@@ -1,8 +1,6 @@
 //! The settings pages.
 
-use anyhow::Result;
-use eframe::egui::{self, RichText, Slider, Ui, Vec2};
-use petd::{
+use crate::{
     config::{Agent, Config},
     entries::Entry,
     integrations::{AgentId, HookStatus},
@@ -11,6 +9,8 @@ use petd::{
     reminders::{self, Repeat},
     sources::SourceId,
 };
+use anyhow::Result;
+use eframe::egui::{self, RichText, Slider, Ui, Vec2};
 
 use super::{NewReminder, Repeats, Settings, Tab, widgets::*};
 

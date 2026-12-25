@@ -12,4 +12,5 @@ pub mod paths;
 pub mod pets;
 pub mod reminders;
 pub mod sessions;
+pub mod settings;
 pub mod sources;

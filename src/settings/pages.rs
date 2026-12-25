@@ -114,7 +114,7 @@ impl Settings {
             );
             if config.installer.enabled {
                 ui.indent("sources", |ui| {
-                    for source in SourceId::ALL {
+                    for source in SourceId::GALLERIES {
                         let mut on = config.installer.sources.contains(&source);
                         if switch_row(ui, source.name(), source.about(), &mut on) {
                             config.installer.sources = SourceId::ALL

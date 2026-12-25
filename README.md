@@ -58,8 +58,12 @@ To hear about any other command: `petd run -- make test`.
 
 ## Pets
 
-petd comes with its own pet, Pip. Find more in Settings > Get new pets, or in the
-terminal:
+petd comes with its own pet, Pip. Find more in Settings > Get new pets: browse the
+collections of each gallery, or search all of them at once. The globe button opens
+a pet's page in your browser. OpenPets has no page per pet, so there it opens the
+gallery.
+
+It also works in the terminal:
 
 ```sh
 petd pets search petdex cat
@@ -74,7 +78,7 @@ petd pets use petdex--boba
 | `codex-pets` | Codex-Pets.net, community uploads                                              |
 | `openpets`   | The OpenPets catalog                                                           |
 | `pokepets`   | Codex PokéPets: Pokémon sprites, © Nintendo; personal, non-commercial use only |
-| `local`      | Pets in `~/.codex/pets`, such as ones made with `hatch-pet`                    |
+| `local`      | Pets in `~/.codex/pets`, such as ones made with `hatch-pet`; terminal only     |
 
 The pets belong to their makers. Check a pet's licence before you redistribute it.
 

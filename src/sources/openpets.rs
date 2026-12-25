@@ -2,7 +2,7 @@
 //! catalog of "Motion" pets made of long animated clips. Motion pets are
 //! converted to an ordinary sheet when they are installed.
 
-use std::{collections::BTreeMap, io::Cursor};
+use std::{cmp::Reverse, collections::BTreeMap, io::Cursor};
 
 use anyhow::{Context, Result, ensure};
 use image::{
@@ -10,7 +10,7 @@ use image::{
 };
 use serde::Deserialize;
 
-use super::{Art, Page, RemotePet, SourceId, cached, filter};
+use super::{Art, Collection, Page, RemotePet, SourceId, cached, filter, group, members};
 use crate::{
     anim::{Anim, CELL_H, CELL_W, Layout, Track},
     http::Client,
@@ -39,6 +39,15 @@ struct Classic {
     description: String,
     thumbnail: Option<String>,
     spritesheet: Option<String>,
+    /// "western" or "asian".
+    category: Option<String>,
+    /// Such as "anime" or "halloween".
+    subcategory: Option<String>,
+    #[serde(default)]
+    featured: bool,
+    /// Made by OpenPets itself.
+    #[serde(default)]
+    original: bool,
 }
 
 #[derive(Deserialize)]
@@ -63,6 +72,40 @@ pub fn search(query: &str, page: usize) -> Result<Page> {
     Ok(filter(cached(SourceId::Openpets, fetch)?, query, page))
 }
 
+/// Collections that go before the subcategories, with their names.
+const MAIN_COLLECTIONS: [(&str, &str); 5] = [
+    ("is-featured", "Featured"),
+    ("is-original", "By OpenPets"),
+    ("is-motion", "Motion"),
+    ("western", "Western"),
+    ("asian", "Asian"),
+];
+
+pub fn collections() -> Result<Vec<Collection>> {
+    let mut groups = group(&cached(SourceId::Openpets, fetch)?, |id| {
+        match MAIN_COLLECTIONS.iter().find(|(main, _)| *main == id) {
+            Some((_, name)) => (*name).to_owned(),
+            None => title(id),
+        }
+    });
+    groups.sort_by_key(|c| {
+        let main = MAIN_COLLECTIONS.iter().position(|(id, _)| *id == c.id);
+        (main.unwrap_or(MAIN_COLLECTIONS.len()), Reverse(c.count))
+    });
+    Ok(groups)
+}
+
+pub fn collection(id: &str, page: usize) -> Result<Page> {
+    Ok(members(cached(SourceId::Openpets, fetch)?, id, page))
+}
+
+/// Turns "game-characters" into "Game characters".
+fn title(id: &str) -> String {
+    let mut chars = id.chars();
+    let first = chars.next().map(|c| c.to_ascii_uppercase());
+    first.into_iter().chain(chars.map(|c| if c == '-' { ' ' } else { c })).collect()
+}
+
 fn fetch(client: &Client) -> Result<Vec<RemotePet>> {
     let index: Index = serde_json::from_slice(&client.get(CATALOG, MAX_CATALOG)?)?;
     ensure!(index.pages.len() <= 200, "the OpenPets catalog is unexpectedly large");
@@ -70,7 +113,10 @@ fn fetch(client: &Client) -> Result<Vec<RemotePet>> {
     for url in &index.pages {
         let page: Pets<Classic> = serde_json::from_slice(&client.get(url, MAX_CATALOG)?)?;
         pets.extend(page.pets.into_iter().filter_map(|p| {
+            let flags = [(p.featured, "is-featured"), (p.original, "is-original")];
+            let flags = flags.into_iter().filter(|(on, _)| *on).map(|(_, id)| id.to_owned());
             Some(RemotePet {
+                collections: flags.chain(p.category).chain(p.subcategory).collect(),
                 source: SourceId::Openpets,
                 art: Art::Sheet(p.spritesheet?),
                 id: p.id,
@@ -88,6 +134,7 @@ fn fetch(client: &Client) -> Result<Vec<RemotePet>> {
     {
         pets.extend(motion.pets.into_iter().map(|p| RemotePet {
             source: SourceId::Openpets,
+            collections: vec!["is-motion".into()],
             art: Art::Motion(p.preview_clips.into_iter().map(|c| (c.id, c.url)).collect()),
             id: p.id,
             name: p.display_name,

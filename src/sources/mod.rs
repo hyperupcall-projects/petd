@@ -7,6 +7,7 @@ mod petdex;
 mod pokepets;
 
 use std::{
+    collections::HashSet,
     fs,
     time::{Duration, SystemTime},
 };
@@ -14,7 +15,11 @@ use std::{
 use anyhow::Result;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-use crate::{http::Client, install, paths, pets::Manifest};
+use crate::{
+    http::{Client, encode},
+    install, paths,
+    pets::Manifest,
+};
 
 /// How long a downloaded catalog is reused.
 const CATALOG_TTL: Duration = Duration::from_secs(6 * 60 * 60);
@@ -33,6 +38,11 @@ pub enum SourceId {
 impl SourceId {
     pub const ALL: [Self; 5] =
         [Self::Petdex, Self::CodexPets, Self::Openpets, Self::Pokepets, Self::Local];
+
+    /// The online ones, which have collections and are shown in the settings
+    /// window. The rest are for the command line.
+    pub const GALLERIES: [Self; 4] =
+        [Self::Petdex, Self::CodexPets, Self::Openpets, Self::Pokepets];
 
     pub fn key(self) -> &'static str {
         match self {
@@ -92,6 +102,39 @@ impl SourceId {
             Self::Local => local::search(query, page),
         }
     }
+
+    /// Lists the gallery's collections. Blocks on the network.
+    pub fn collections(self) -> Result<Vec<Collection>> {
+        match self {
+            Self::Petdex => petdex::collections(),
+            Self::CodexPets => codex_pets::collections(),
+            Self::Openpets => openpets::collections(),
+            Self::Pokepets => pokepets::collections(),
+            Self::Local => Ok(Vec::new()),
+        }
+    }
+
+    /// The pets in a collection. `page` starts at zero. Blocks on the network.
+    pub fn collection(self, id: &str, page: usize) -> Result<Page> {
+        match self {
+            Self::Petdex => petdex::collection(id, page),
+            Self::CodexPets => codex_pets::collection(id, page),
+            Self::Openpets => openpets::collection(id, page),
+            Self::Pokepets => pokepets::collection(id, page),
+            Self::Local => anyhow::bail!("{} has no collections", self.name()),
+        }
+    }
+}
+
+/// A group of pets that a gallery put together.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Collection {
+    pub id: String,
+    pub name: String,
+    /// How many pets it has, if the gallery says.
+    pub count: Option<usize>,
+    /// The pet to picture it with.
+    pub cover: Option<RemotePet>,
 }
 
 /// A pet offered by a gallery.
@@ -106,6 +149,8 @@ pub struct RemotePet {
     pub thumb: Option<String>,
     pub thumb_is_sheet: bool,
     pub art: Art,
+    /// Ids of the collections it is in, for galleries whose catalog says so.
+    pub collections: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -123,10 +168,32 @@ pub struct Page {
     pub total: usize,
 }
 
+impl Page {
+    fn of(pets: Vec<RemotePet>, page: usize) -> Self {
+        let total = pets.len();
+        Self { pets: pets.into_iter().skip(page * PAGE_SIZE).take(PAGE_SIZE).collect(), total }
+    }
+}
+
 impl RemotePet {
     /// The id this pet has once installed.
     pub fn installed_id(&self) -> String {
         format!("{}--{}", self.source.key(), self.id)
+    }
+
+    /// Where to see the pet in a web browser.
+    pub fn web_page(&self) -> Option<String> {
+        let id = encode(&self.id);
+        match self.source {
+            SourceId::Petdex => Some(format!("https://petdex.dev/pets/{id}")),
+            SourceId::CodexPets => Some(format!("https://codex-pets.net/#/pets/{id}")),
+            // Its pets have no pages of their own.
+            SourceId::Openpets => Some("https://openpets.dev/gallery".into()),
+            SourceId::Pokepets => {
+                Some(format!("https://github.com/dnnyngyen/codex-pokepets/tree/main/pets/{id}"))
+            }
+            SourceId::Local => None,
+        }
     }
 
     fn details(&self) -> install::Details<'_> {
@@ -203,17 +270,59 @@ fn filter(pets: Vec<RemotePet>, query: &str, page: usize) -> Page {
             () => 2,
         }
     });
-    let total = hits.len();
-    Page { pets: hits.into_iter().skip(page * PAGE_SIZE).take(PAGE_SIZE).collect(), total }
+    Page::of(hits, page)
 }
 
-/// Returns a cached catalog, refreshing it when stale. If the refresh fails, a
-/// stale copy is better than nothing.
+/// The pets of a complete catalog that are in the collection `id`.
+fn members(mut pets: Vec<RemotePet>, id: &str, page: usize) -> Page {
+    pets.retain(|p| p.collections.iter().any(|c| c == id));
+    Page::of(pets, page)
+}
+
+/// Every collection that the pets of a complete catalog are in.
+fn group(pets: &[RemotePet], name: impl Fn(&str) -> String) -> Vec<Collection> {
+    let mut groups: Vec<(&str, Vec<&RemotePet>)> = Vec::new();
+    for pet in pets {
+        for id in &pet.collections {
+            match groups.iter_mut().find(|(other, _)| other == id) {
+                Some((_, members)) => members.push(pet),
+                None => groups.push((id, vec![pet])),
+            }
+        }
+    }
+    let mut covers = HashSet::new();
+    groups
+        .into_iter()
+        .map(|(id, members)| {
+            // Collections overlap; picture each with a different pet if possible.
+            let cover = members.iter().find(|p| !covers.contains(&p.id)).unwrap_or(&members[0]);
+            covers.insert(&cover.id);
+            Collection {
+                id: id.to_owned(),
+                name: name(id),
+                count: Some(members.len()),
+                cover: Some((*cover).clone()),
+            }
+        })
+        .collect()
+}
+
+/// Returns a gallery's cached catalog, refreshing it when stale.
 fn cached<T: Serialize + DeserializeOwned>(
     source: SourceId,
     fetch: impl FnOnce(&Client) -> Result<T>,
 ) -> Result<T> {
-    let path = paths::cache_dir().join(format!("{}.json", source.key()));
+    cached_as(source, source.key(), fetch)
+}
+
+/// Like `cached`, for something other than the catalog. `name` must be safe to
+/// use as a path. If the refresh fails, a stale copy is better than nothing.
+fn cached_as<T: Serialize + DeserializeOwned>(
+    source: SourceId,
+    name: &str,
+    fetch: impl FnOnce(&Client) -> Result<T>,
+) -> Result<T> {
+    let path = paths::cache_dir().join(format!("{name}.json"));
     let stored = fs::read(&path).ok().and_then(|b| serde_json::from_slice::<T>(&b).ok());
     let fresh = fs::metadata(&path)
         .and_then(|m| m.modified())
@@ -247,7 +356,33 @@ mod tests {
             thumb: None,
             thumb_is_sheet: false,
             art: Art::Sheet(String::new()),
+            collections: Vec::new(),
         }
+    }
+
+    #[test]
+    fn groups_a_catalog_into_collections() {
+        let tagged = |id: &str, collections: &[&str]| RemotePet {
+            collections: collections.iter().map(|c| (*c).to_owned()).collect(),
+            ..pet(id, id, "")
+        };
+        let pets = vec![tagged("a", &["new", "cats"]), tagged("b", &["cats"]), tagged("c", &[])];
+        let groups = group(&pets, str::to_uppercase);
+        let summary: Vec<_> = groups
+            .iter()
+            .map(|c| (&*c.name, c.count.unwrap(), &*c.cover.as_ref().unwrap().id))
+            .collect();
+        assert_eq!(summary, [("NEW", 1, "a"), ("CATS", 2, "b")]);
+
+        let page = members(pets, "cats", 0);
+        assert_eq!(page.total, 2);
+        assert_eq!(page.pets.iter().map(|p| &*p.id).collect::<Vec<_>>(), ["a", "b"]);
+    }
+
+    #[test]
+    fn web_pages_stay_on_the_gallery() {
+        let odd = pet("../a?b#c", "", "");
+        assert_eq!(odd.web_page().unwrap(), "https://petdex.dev/pets/..%2Fa%3Fb%23c");
     }
 
     #[test]

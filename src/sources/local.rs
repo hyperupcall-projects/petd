@@ -42,6 +42,7 @@ fn read(folder: &Path) -> Option<RemotePet> {
         thumb: None,
         thumb_is_sheet: true,
         art: Art::Folder(folder.to_path_buf()),
+        collections: Vec::new(),
     })
 }
 

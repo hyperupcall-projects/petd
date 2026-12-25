@@ -50,8 +50,8 @@ pub fn collections() -> Result<Vec<Collection>> {
     Ok(groups)
 }
 
-pub fn collection(id: &str, page: usize) -> Result<Page> {
-    Ok(members(catalog()?, id, page))
+pub fn collection(id: &str, query: &str, page: usize) -> Result<Page> {
+    Ok(members(catalog()?, id, query, page))
 }
 
 fn convert(entry: Entry) -> RemotePet {

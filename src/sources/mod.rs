@@ -116,11 +116,17 @@ impl SourceId {
 
     /// The pets in a collection. `page` starts at zero. Blocks on the network.
     pub fn collection(self, id: &str, page: usize) -> Result<Page> {
+        self.search_collection(id, "", page)
+    }
+
+    /// A page of matching pets from the whole collection. An empty query browses it.
+    /// `page` starts at zero. Blocks on the network.
+    pub fn search_collection(self, id: &str, query: &str, page: usize) -> Result<Page> {
         match self {
-            Self::Petdex => petdex::collection(id, page),
-            Self::CodexPets => codex_pets::collection(id, page),
-            Self::Openpets => openpets::collection(id, page),
-            Self::Pokepets => pokepets::collection(id, page),
+            Self::Petdex => petdex::collection(id, query, page),
+            Self::CodexPets => codex_pets::collection(id, query, page),
+            Self::Openpets => openpets::collection(id, query, page),
+            Self::Pokepets => pokepets::collection(id, query, page),
             Self::Local => anyhow::bail!("{} has no collections", self.name()),
         }
     }
@@ -251,11 +257,13 @@ pub fn find(source: SourceId, id: &str) -> Result<RemotePet> {
 /// Case-insensitive search over a complete catalog; exact id matches first.
 fn filter(pets: Vec<RemotePet>, query: &str, page: usize) -> Page {
     let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return Page::of(pets, page);
+    }
     let mut hits: Vec<_> = pets
         .into_iter()
         .filter(|p| {
-            query.is_empty()
-                || p.id.to_lowercase().contains(&query)
+            p.id.to_lowercase().contains(&query)
                 || p.name.to_lowercase().contains(&query)
                 || p.description.to_lowercase().contains(&query)
         })
@@ -264,7 +272,6 @@ fn filter(pets: Vec<RemotePet>, query: &str, page: usize) -> Page {
         let (id, name) = (p.id.to_lowercase(), p.name.to_lowercase());
         // Stable sort: the catalog's own order is kept within each rank.
         match () {
-            () if query.is_empty() => 0,
             () if id == query || name == query => 0,
             () if name.contains(&query) || id.contains(&query) => 1,
             () => 2,
@@ -274,9 +281,9 @@ fn filter(pets: Vec<RemotePet>, query: &str, page: usize) -> Page {
 }
 
 /// The pets of a complete catalog that are in the collection `id`.
-fn members(mut pets: Vec<RemotePet>, id: &str, page: usize) -> Page {
+fn members(mut pets: Vec<RemotePet>, id: &str, query: &str, page: usize) -> Page {
     pets.retain(|p| p.collections.iter().any(|c| c == id));
-    Page::of(pets, page)
+    filter(pets, query, page)
 }
 
 /// Every collection that the pets of a complete catalog are in.
@@ -374,9 +381,25 @@ mod tests {
             .collect();
         assert_eq!(summary, [("NEW", 1, "a"), ("CATS", 2, "b")]);
 
-        let page = members(pets, "cats", 0);
+        let page = members(pets, "cats", "", 0);
         assert_eq!(page.total, 2);
         assert_eq!(page.pets.iter().map(|p| &*p.id).collect::<Vec<_>>(), ["a", "b"]);
+    }
+
+    #[test]
+    fn collection_search_filters_members_before_paging() {
+        let mut pets: Vec<_> = (0..PAGE_SIZE)
+            .map(|i| RemotePet {
+                collections: vec!["cats".into()],
+                ..pet(&format!("cat-{i}"), "Cat", "")
+            })
+            .collect();
+        pets.push(pet("outside", "Tabby", ""));
+        pets.push(RemotePet { collections: vec!["cats".into()], ..pet("inside", "Tabby", "") });
+
+        let page = members(pets, "cats", " TABBY ", 0);
+        assert_eq!(page.total, 1);
+        assert_eq!(page.pets[0].id, "inside");
     }
 
     #[test]

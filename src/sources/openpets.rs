@@ -95,8 +95,8 @@ pub fn collections() -> Result<Vec<Collection>> {
     Ok(groups)
 }
 
-pub fn collection(id: &str, page: usize) -> Result<Page> {
-    Ok(members(cached(SourceId::Openpets, fetch)?, id, page))
+pub fn collection(id: &str, query: &str, page: usize) -> Result<Page> {
+    Ok(members(cached(SourceId::Openpets, fetch)?, id, query, page))
 }
 
 /// Turns "game-characters" into "Game characters".

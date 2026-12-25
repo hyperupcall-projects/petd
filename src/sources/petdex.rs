@@ -48,7 +48,7 @@ pub fn collections() -> Result<Vec<Collection>> {
     })
 }
 
-pub fn collection(id: &str, page_number: usize) -> Result<Page> {
+pub fn collection(id: &str, query: &str, page_number: usize) -> Result<Page> {
     // The id is about to become part of a file name.
     ensure!(pets::is_valid_id(id), "invalid collection {id:?}");
     let slugs = cached_as(SourceId::Petdex, &format!("petdex-collections/{id}"), |client| {
@@ -56,7 +56,7 @@ pub fn collection(id: &str, page_number: usize) -> Result<Page> {
         Ok(items.into_iter().map(|(slug, _)| slug).collect::<Vec<_>>())
     })?;
     let mut pets: HashMap<_, _> = catalog()?.into_iter().map(|p| (p.id.clone(), p)).collect();
-    Ok(Page::of(slugs.iter().filter_map(|slug| pets.remove(slug)).collect(), page_number))
+    Ok(filter(slugs.iter().filter_map(|slug| pets.remove(slug)).collect(), query, page_number))
 }
 
 fn page(client: &Client, url: &str) -> Result<String> {

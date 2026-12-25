@@ -4,6 +4,7 @@ use eframe::egui::{self, Color32, CornerRadius, Response, RichText, Sense, Ui, V
 use image::RgbaImage;
 
 pub const ACCENT: Color32 = Color32::from_rgb(0x6c, 0x5c, 0xe7);
+pub const SWITCH_SIZE: Vec2 = Vec2::new(38.0, 21.0);
 
 pub fn set_style(ctx: &egui::Context) {
     ctx.all_styles_mut(|style| {
@@ -96,7 +97,7 @@ pub fn switch_row(ui: &mut Ui, label: &str, hint: &str, on: &mut bool) -> bool {
 }
 
 pub fn switch(ui: &mut Ui, label: &str, on: &mut bool) -> bool {
-    let (rect, mut response) = ui.allocate_exact_size(Vec2::new(38.0, 21.0), Sense::click());
+    let (rect, mut response) = ui.allocate_exact_size(SWITCH_SIZE, Sense::click());
     if response.clicked() {
         *on = !*on;
         response.mark_changed();

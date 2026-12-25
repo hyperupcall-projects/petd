@@ -20,6 +20,8 @@ pub struct Config {
     pub above_fullscreen: bool,
     /// Hearts, jumps and greetings when the pet is clicked.
     pub click_reactions: bool,
+    /// Colours of the settings window.
+    pub theme: Theme,
     pub bubbles: Bubbles,
     pub wander: Wander,
     pub tray: Toggle,
@@ -36,6 +38,7 @@ impl Default for Config {
             reduced_motion: false,
             above_fullscreen: false,
             click_reactions: true,
+            theme: Theme::default(),
             bubbles: Bubbles::default(),
             wander: Wander::default(),
             tray: Toggle::default(),
@@ -44,6 +47,16 @@ impl Default for Config {
             integrations: Integrations::default(),
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Theme {
+    /// Whatever the desktop uses.
+    #[default]
+    System,
+    Light,
+    Dark,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -213,6 +226,7 @@ mod tests {
         let mut config = Config::default();
         config.integrations.codex.min_turn_seconds = 12;
         config.installer.sources = vec![SourceId::Petdex];
+        config.theme = Theme::Light;
         let text = toml::to_string_pretty(&config).unwrap();
         assert_eq!(Config::parse(&text).unwrap(), config);
     }
@@ -224,5 +238,6 @@ mod tests {
         assert!(!config.wander.enabled);
         assert_eq!(config.wander.speed, 45);
         assert!(config.tray.enabled);
+        assert_eq!(config.theme, Theme::System);
     }
 }

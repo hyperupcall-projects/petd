@@ -1,7 +1,7 @@
 //! The settings pages.
 
 use crate::{
-    config::{Agent, Config},
+    config::{Agent, Config, Theme},
     entries::Entry,
     integrations::{AgentId, HookStatus},
     ipc::{self, Request},
@@ -31,6 +31,17 @@ impl Settings {
     pub fn general_page(&mut self, ui: &mut Ui) {
         let config = &mut self.config;
         let (mut at_login, mut in_menu) = (self.at_login, self.in_menu);
+        card(ui, "Appearance", |ui| {
+            row(ui, "Theme", "How this window looks", |ui| {
+                // Laid out from right to left.
+                for (theme, label) in
+                    [(Theme::Dark, "Dark"), (Theme::Light, "Light"), (Theme::System, "System")]
+                {
+                    ui.selectable_value(&mut config.theme, theme, label);
+                }
+            });
+        });
+
         card(ui, "Pet", |ui| {
             row(ui, "Size", "", |ui| {
                 ui.add(

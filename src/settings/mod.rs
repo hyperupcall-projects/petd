@@ -3,6 +3,7 @@
 
 mod gallery;
 mod pages;
+mod theme;
 mod widgets;
 
 use std::{
@@ -12,7 +13,7 @@ use std::{
 };
 
 use crate::{
-    config::Config,
+    config::{Config, Theme},
     entries::Entry,
     ipc::{self, Request},
     paths,
@@ -99,6 +100,7 @@ pub fn run(tab: Tab) -> Result<()> {
         options,
         Box::new(move |cc| {
             widgets::set_style(&cc.egui_ctx);
+            theme::follow_system(&cc.egui_ctx);
             Ok(Box::new(Settings::new(tab, &cc.egui_ctx)))
         }),
     )
@@ -139,7 +141,20 @@ impl Settings {
             new_reminder: NewReminder::default(),
         };
         settings.refresh_reminders();
+        settings.apply_theme(ctx);
         settings
+    }
+
+    fn apply_theme(&self, ctx: &egui::Context) {
+        let theme = match self.config.theme {
+            Theme::System => egui::ThemePreference::System,
+            Theme::Light => egui::ThemePreference::Light,
+            Theme::Dark => egui::ThemePreference::Dark,
+        };
+        if ctx.options(|options| options.theme_preference) != theme {
+            ctx.set_theme(theme);
+            ctx.request_repaint();
+        }
     }
 
     /// Runs an action and shows what went wrong, if anything.
@@ -274,6 +289,8 @@ impl eframe::App for Settings {
                 }
             }
         });
+
+        self.apply_theme(&ctx);
 
         // Wait for a pause so that dragging a slider does not write every step.
         if self.config != self.saved && self.save_at.is_none() {

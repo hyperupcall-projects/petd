@@ -132,7 +132,7 @@ impl ksni::Tray for PetTray {
             item("Change pet…", "preferences-desktop-theme", Action::Settings("pets")),
         ];
         if self.state.installer {
-            menu.push(item("Get new pets…", "get-hot-new-stuff", Action::Settings("get")));
+            menu.push(item("Pet Search…", "get-hot-new-stuff", Action::Settings("get")));
         }
         menu.extend([
             item("Settings…", "configure", Action::Settings("general")),

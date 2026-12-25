@@ -99,7 +99,7 @@ impl Layout {
         }
         parts.push(item("Change pet…", Action::Settings("pets")));
         if content.installer {
-            parts.push(item("Get new pets…", Action::Settings("get")));
+            parts.push(item("Pet Search…", Action::Settings("get")));
         }
         parts.push(Part::Item {
             label: "Wander around".into(),

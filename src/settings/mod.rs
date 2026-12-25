@@ -37,8 +37,8 @@ pub enum Tab {
 impl Tab {
     const ALL: [(Self, &str); 5] = [
         (Self::General, "General"),
-        (Self::Pets, "Pets"),
-        (Self::Get, "Get new pets"),
+        (Self::Pets, "My Pets"),
+        (Self::Get, "Pet Search"),
         (Self::Reminders, "Reminders"),
         (Self::Integrations, "Integrations"),
     ];

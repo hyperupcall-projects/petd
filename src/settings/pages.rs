@@ -157,8 +157,8 @@ impl Settings {
     pub fn pets_page(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         ui.horizontal(|ui| {
-            ui.heading("Your pets");
-            if self.config.installer.enabled && ui.button("Get new pets").clicked() {
+            ui.heading("My Pets");
+            if self.config.installer.enabled && ui.button("Pet Search").clicked() {
                 self.tab = Tab::Get;
             }
         });

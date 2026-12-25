@@ -58,7 +58,7 @@ To hear about any other command: `petd run -- make test`.
 
 ## Pets
 
-petd comes with its own pet, Pip. Find more in Settings > Get new pets: browse the
+petd comes with its own pet, Pip. Find more in Settings > Pet Search: browse the
 collections of each gallery, or search all of them at once. The globe button opens
 a pet's page in your browser. OpenPets has no page per pet, so there it opens the
 gallery.

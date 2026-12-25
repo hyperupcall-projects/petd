@@ -314,25 +314,17 @@ impl Gallery {
         }
     }
 
-    fn footer(&self, ui: &mut Ui) -> Option<Action> {
+    fn page_buttons(&self, ui: &mut Ui, total: usize) -> Option<Action> {
         let mut action = None;
+        let (at, pages) = (self.page, total.div_ceil(PAGE_SIZE).max(1));
         ui.horizontal(|ui| {
-            if let Some(total) = self.total() {
-                let (at, pages) = (self.page, total.div_ceil(PAGE_SIZE).max(1));
-                if ui.add_enabled(at > 0, egui::Button::new("Previous")).clicked() {
-                    action = Some(Action::Open(self.view.clone(), at - 1));
-                }
-                if ui.add_enabled(at + 1 < pages, egui::Button::new("Next")).clicked() {
-                    action = Some(Action::Open(self.view.clone(), at + 1));
-                }
-                ui.label(format!("Page {} of {pages} · {}", at + 1, count(total)));
+            if ui.add_enabled(at > 0, egui::Button::new("Previous")).clicked() {
+                action = Some(Action::Open(self.view.clone(), at - 1));
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(weak("Pictures only, never code")).on_hover_text(
-                    "petd decodes each picture and saves its own copy. \
-                     Nothing it downloads is stored as is or run.",
-                );
-            });
+            if ui.add_enabled(at + 1 < pages, egui::Button::new("Next")).clicked() {
+                action = Some(Action::Open(self.view.clone(), at + 1));
+            }
+            ui.label(format!("Page {} of {pages} · {}", at + 1, count(total)));
         });
         action
     }
@@ -456,19 +448,22 @@ impl Settings {
         action = self.gallery.heading(ui).or(action);
         match &self.gallery.message {
             Some(Ok(name)) => {
-                ui.colored_label(ACCENT, format!("{name} is yours! Find them under Pets."));
+                ui.colored_label(ACCENT, format!("{name} is yours! Find them under My Pets."));
             }
             Some(Err(e)) => wrapped(ui, RichText::new(e).color(ui.visuals().error_fg_color)),
             None => {}
         }
-        let bottom = 34.0;
+        let total = self.gallery.total();
+        let bottom = if total.is_some() { 34.0 } else { 0.0 };
         egui::ScrollArea::vertical()
             // Each list keeps its own place, for when you come back to it.
             .id_salt((&self.gallery.view, self.gallery.page))
             .auto_shrink(false)
             .max_height(ui.available_height() - bottom)
             .show(ui, |ui| action = self.gallery_contents(ui).or(action.take()));
-        action = self.gallery.footer(ui).or(action);
+        if let Some(total) = total {
+            action = self.gallery.page_buttons(ui, total).or(action);
+        }
 
         match action {
             Some(Action::Open(view, page)) => self.gallery.open(view, page),

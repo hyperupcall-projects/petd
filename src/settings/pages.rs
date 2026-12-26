@@ -1,6 +1,7 @@
 //! The settings pages.
 
 use crate::{
+    anim::{Anim, CELL_H, CELL_W, COLUMNS, Mood, ROWS_V1, ROWS_V2},
     config::{Agent, Config, Theme},
     entries::Entry,
     integrations::{AgentId, HookStatus},
@@ -13,6 +14,65 @@ use anyhow::Result;
 use eframe::egui::{self, RichText, Slider, Ui, Vec2};
 
 use super::{NewReminder, Repeats, Settings, Tab, widgets::*};
+
+pub(super) fn information_page(ui: &mut Ui) {
+    card(ui, "Sprite animations", |ui| {
+        wrapped(
+            ui,
+            format!(
+                "Codex sprite sheets use {COLUMNS} columns of {CELL_W} × {CELL_H} pixel frames. \
+                 petd accepts PNG and WebP sheets with {ROWS_V1} or {ROWS_V2} rows and plays the \
+                 nine shared animations below. Missing animation artwork falls back to idle."
+            ),
+        );
+        egui::Grid::new("sprite_animations").num_columns(2).striped(true).show(ui, |ui| {
+            ui.strong("Sprite track");
+            ui.strong("When it plays");
+            ui.end_row();
+            for anim in Anim::ALL {
+                ui.monospace(anim.name());
+                wrapped(
+                    ui,
+                    match anim {
+                        Anim::Idle => "Resting",
+                        Anim::RunningRight => "Moving to the right",
+                        Anim::RunningLeft => "Moving to the left",
+                        Anim::Waving => "Greeting or reacting to a click",
+                        Anim::Jumping => "Celebrating, reacting to a click, or giving a reminder",
+                        Anim::Failed => "An agent hit an error",
+                        Anim::Waiting => "An agent needs your input",
+                        Anim::Running => "An agent is working while the pet stays in place",
+                        Anim::Review => "An agent finished a task",
+                    },
+                );
+                ui.end_row();
+            }
+        });
+    });
+
+    card(ui, "Moods", |ui| {
+        wrapped(
+            ui,
+            "Right-click the pet to set a mood for up to three seconds. Approved web pages can \
+             also request a mood. Pets can define their own mappings, and a mood is unavailable \
+             when the active pet has no artwork for it.",
+        );
+        egui::Grid::new("mood_animations").num_columns(2).striped(true).show(ui, |ui| {
+            ui.strong("Mood");
+            ui.strong("Default sprite track");
+            ui.end_row();
+            for mood in Mood::ALL {
+                ui.label(mood.label());
+                if let Some(anim) = mood.default_animation() {
+                    ui.monospace(anim.name());
+                } else {
+                    ui.label("Pet-defined");
+                }
+                ui.end_row();
+            }
+        });
+    });
+}
 
 impl Settings {
     pub fn broken_page(&mut self, ui: &mut Ui, broken: &str) {

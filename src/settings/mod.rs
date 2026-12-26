@@ -33,15 +33,17 @@ pub enum Tab {
     Get,
     Reminders,
     Integrations,
+    Information,
 }
 
 impl Tab {
-    const ALL: [(Self, &str); 5] = [
+    const ALL: [(Self, &str); 6] = [
         (Self::General, "General"),
         (Self::Pets, "My Pets"),
         (Self::Get, "Pet Search"),
         (Self::Reminders, "Reminders"),
         (Self::Integrations, "Integrations"),
+        (Self::Information, "Information"),
     ];
 }
 
@@ -284,6 +286,7 @@ impl eframe::App for Settings {
                         Tab::Pets => self.pets_page(ui),
                         Tab::Reminders => self.reminders_page(ui),
                         Tab::Integrations => self.integrations_page(ui),
+                        Tab::Information => pages::information_page(ui),
                         Tab::General | Tab::Get => self.general_page(ui),
                     });
                 }

@@ -17,7 +17,7 @@ use image::{ImageFormat, RgbaImage, codecs::webp::WebPEncoder};
 use serde::Deserialize;
 
 use crate::{
-    anim::{CELL_H, CELL_W, COLUMNS, Layout, ROWS_V1, ROWS_V2},
+    anim::{Anim, CELL_H, CELL_W, COLUMNS, Emotion, Layout, ROWS_V1, ROWS_V2},
     paths,
     pets::{self, MANIFEST_FILE, Manifest, SHEET_FILE, THUMB_FILE},
 };
@@ -37,6 +37,14 @@ pub struct Details<'a> {
 
 /// Validates a Codex sheet (8x9 or 8x11 cells) and installs it.
 pub fn codex_sheet(details: &Details, bytes: &[u8]) -> Result<Manifest> {
+    import_codex_sheet(details, bytes, None)
+}
+
+fn import_codex_sheet(
+    details: &Details,
+    bytes: &[u8],
+    emotions: Option<std::collections::BTreeMap<Emotion, Anim>>,
+) -> Result<Manifest> {
     ensure!(bytes.len() as u64 <= MAX_SHEET_BYTES, "the sprite sheet is too large");
     // Check the size from the header before spending memory on the pixels.
     let (width, height) = pets::dimensions(bytes).context("not a readable image")?;
@@ -46,7 +54,9 @@ pub fn codex_sheet(details: &Details, bytes: &[u8]) -> Result<Manifest> {
         _ => bail!("not a Codex pet sheet: {width}x{height} pixels"),
     };
     let sheet = pets::decode(bytes, 64 * 1024 * 1024)?;
-    image(details, &sheet, Layout::codex(rows))
+    let mut layout = Layout::codex(rows);
+    layout.emotions = emotions;
+    image(details, &sheet, layout)
 }
 
 /// Installs decoded pixels, replacing an earlier install of the same pet.
@@ -144,6 +154,7 @@ pub struct ForeignManifest {
     #[serde(default)]
     pub description: String,
     pub spritesheet_path: Option<String>,
+    pub petd_emotions: Option<std::collections::BTreeMap<Emotion, Anim>>,
 }
 
 /// Imports a pet folder in the Codex format, such as one made by hatch-pet.
@@ -159,7 +170,7 @@ pub fn local_folder(folder: &Path) -> Result<Manifest> {
 
     let folder_name = folder.file_name().and_then(|n| n.to_str()).unwrap_or_default();
     let id = slug(if foreign.id.is_empty() { folder_name } else { &foreign.id });
-    codex_sheet(
+    import_codex_sheet(
         &Details {
             namespace: "local",
             id: &id,
@@ -169,6 +180,7 @@ pub fn local_folder(folder: &Path) -> Result<Manifest> {
             source: "Local folder",
         },
         &read_local(&sheet, MAX_SHEET_BYTES)?,
+        foreign.petd_emotions,
     )
 }
 

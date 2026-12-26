@@ -181,7 +181,7 @@ impl App {
                 Press { button: BTN_RIGHT, serial, .. } => {
                     self.menu = None;
                     let sessions = self.sessions.summaries();
-                    self.open_menu(serial, sessions);
+                    self.open_menu(serial, sessions, true);
                 }
                 _ => {}
             }

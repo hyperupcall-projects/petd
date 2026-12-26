@@ -45,7 +45,7 @@ use wayland_client::{
 use wayland_protocols::xdg::shell::client::xdg_positioner;
 
 use crate::{
-    anim::{Anim, CELL_H, CELL_W},
+    anim::{Anim, CELL_H, CELL_W, Emotion},
     config::{Agent, Config},
     integrations::notifications::{Notification, Notifier},
     ipc::{self, Call, Request},
@@ -70,6 +70,8 @@ const HEART_LIFE: f32 = 1.3;
 /// How often we compare reminders with the wall clock. Timers do not advance
 /// while the computer sleeps, so we cannot simply sleep until one is due.
 const CLOCK_TICK: Duration = Duration::from_secs(15);
+const EMOTION_DURATION: Duration = Duration::from_secs(3);
+const BROWSER_EMOTION_COOLDOWN: Duration = Duration::from_secs(10);
 
 /// The pet starts this far from the right edge, because notifications pop up in
 /// the corner and would cover it.
@@ -113,6 +115,19 @@ struct Player {
     anim: Anim,
     frame: usize,
     next: Instant,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EmotionSource {
+    Menu,
+    Browser,
+}
+
+struct Expression {
+    emotion: Emotion,
+    anim: Anim,
+    source: EmotionSource,
+    until: Instant,
 }
 
 struct Heart {
@@ -175,6 +190,8 @@ pub struct App {
     visible: bool,
     player: Player,
     one_shot: Option<(Anim, u32)>,
+    expression: Option<Expression>,
+    next_browser_emotion: Instant,
     facing_right: bool,
     hearts: Vec<Heart>,
     press: Option<Press>,
@@ -259,6 +276,8 @@ pub fn run() -> Result<()> {
         visible: true,
         player: Player { anim: Anim::Idle, frame: 0, next: now },
         one_shot: Some((Anim::Waving, 2)),
+        expression: None,
+        next_browser_emotion: now,
         facing_right: false,
         hearts: Vec::new(),
         press: None,
@@ -364,6 +383,9 @@ impl App {
             }
             Request::Say { text } => self.say(text, ""),
             Request::React { anim } => self.one_shot = Some((*anim, 2)),
+            Request::BrowserEmotion { emotion } => {
+                return Ok(Value::Bool(self.express(*emotion, EmotionSource::Browser, now)));
+            }
             Request::Reload => self.reload()?,
             Request::Show => self.act(Action::Show),
             Request::Hide => self.act(Action::Hide),
@@ -388,6 +410,7 @@ impl App {
             "pet": self.sprites.name,
             "visible": self.visible,
             "animation": self.player.anim,
+            "emotion": self.expression.as_ref().map(|expression| expression.emotion),
             "status": self.overall(),
             "sessions": self.sessions.summaries(),
             "position": self.position,
@@ -401,6 +424,9 @@ impl App {
         self.menu = None;
         match action {
             Action::Settings(tab) => self.open_settings(tab),
+            Action::Emote(emotion) => {
+                self.express(emotion, EmotionSource::Menu, Instant::now());
+            }
             Action::ToggleWander => {
                 let enabled = !self.config.wander.enabled;
                 // Start from the file, which may have been edited by hand.
@@ -437,6 +463,7 @@ impl App {
             Action::Hide => {
                 self.remember_position();
                 self.visible = false;
+                self.expression = None;
                 self.take_down();
             }
             Action::Quit => self.quit = true,
@@ -469,6 +496,7 @@ impl App {
         if self.config.pet != old.pet {
             let (sprites, problem) = load_sprites(&self.config.pet)?;
             self.sprites = sprites;
+            self.expression = None;
             self.icon = write_icon(&self.sprites, &self.config.pet);
             if let Some(tray) = &self.tray {
                 tray.set_icon(&self.sprites.icon(64));
@@ -987,10 +1015,15 @@ impl App {
         }
         self.sessions.acknowledge();
         self.sync_tray();
-        self.open_menu(serial, summaries);
+        self.open_menu(serial, summaries, false);
     }
 
-    fn open_menu(&mut self, serial: u32, sessions: Vec<crate::sessions::Summary>) {
+    fn open_menu(
+        &mut self,
+        serial: u32,
+        sessions: Vec<crate::sessions::Summary>,
+        right_click: bool,
+    ) {
         const GREETINGS: [&str; 8] = [
             "*happy wiggle*",
             "Hi! I missed you.",
@@ -1009,6 +1042,12 @@ impl App {
             installer: self.config.installer.enabled,
             reminders: self.config.reminders.enabled,
             wander: self.config.wander.enabled,
+            emotions: right_click.then(|| {
+                Emotion::ALL
+                    .into_iter()
+                    .filter(|&emotion| self.sprites.emotion_animation(emotion).is_some())
+                    .collect()
+            }),
         });
         if let Err(e) = self.show_menu(serial, layout) {
             eprintln!("petd: cannot open the menu: {e:#}");
@@ -1093,6 +1132,15 @@ impl App {
         self.sync_bubble(now);
 
         let mut wake = self.next_clock;
+        if let Some(expression) = &self.expression {
+            if now >= expression.until
+                || (expression.source == EmotionSource::Browser && !self.can_show_browser_emotion())
+            {
+                self.expression = None;
+            } else {
+                wake = wake.min(expression.until);
+            }
+        }
         if let Some(until) = self.messages.iter().filter_map(|m| m.until).min() {
             wake = wake.min(until);
         }
@@ -1129,6 +1177,7 @@ impl App {
             && !self.config.reduced_motion
             && self.press.is_none()
             && self.menu.is_none()
+            && self.expression.is_none()
             && self.messages.is_empty()
             && self.overall() == Status::Idle;
         if !calm {
@@ -1180,6 +1229,9 @@ impl App {
         if let Some((anim, _)) = self.one_shot {
             return anim;
         }
+        if let Some(expression) = &self.expression {
+            return expression.anim;
+        }
         match self.overall() {
             Status::NeedsInput => Anim::Waiting,
             Status::Failed => Anim::Failed,
@@ -1188,6 +1240,34 @@ impl App {
             Status::Idle if self.walk_to.is_some() => walking,
             Status::Idle => Anim::Idle,
         }
+    }
+
+    fn can_show_browser_emotion(&self) -> bool {
+        self.visible
+            && self.pet.is_some()
+            && self.menu.is_none()
+            && self.press.is_none()
+            && self.messages.is_empty()
+            && self.one_shot.is_none()
+            && self.overall() == Status::Idle
+    }
+
+    fn express(&mut self, emotion: Emotion, source: EmotionSource, now: Instant) -> bool {
+        let Some(anim) = self.sprites.emotion_animation(emotion) else { return false };
+        if source == EmotionSource::Browser {
+            if now < self.next_browser_emotion
+                || self.expression.is_some()
+                || !self.can_show_browser_emotion()
+            {
+                return false;
+            }
+            self.next_browser_emotion = now + BROWSER_EMOTION_COOLDOWN;
+        } else {
+            self.one_shot = None;
+        }
+        self.expression = Some(Expression { emotion, anim, source, until: now + EMOTION_DURATION });
+        self.restart_animation();
+        true
     }
 
     fn restart_animation(&mut self) {

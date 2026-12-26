@@ -8,7 +8,10 @@ use super::{
     surface::Surface,
     text::{Font, Text, extent},
 };
-use crate::sessions::{Status, Summary, source_name};
+use crate::{
+    anim::Emotion,
+    sessions::{Status, Summary, source_name},
+};
 
 const WIDTH: f32 = 256.0;
 /// Space around the card for its outline.
@@ -21,6 +24,7 @@ pub enum Action {
     Settings(&'static str),
     ToggleWander,
     RemindIn(u32),
+    Emote(Emotion),
     Show,
     Hide,
     Quit,
@@ -63,6 +67,8 @@ pub struct Content {
     pub installer: bool,
     pub reminders: bool,
     pub wander: bool,
+    /// Present on right click, with the expressions the current pet supports.
+    pub emotions: Option<Vec<Emotion>>,
 }
 
 pub struct Menu {
@@ -108,6 +114,17 @@ impl Layout {
         });
         parts.push(item("Settings…", Action::Settings("general")));
         parts.push(Part::Line);
+        if let Some(supported) = content.emotions {
+            parts.push(Part::Note("Temporary emotion".into()));
+            for emotion in Emotion::ALL {
+                if supported.contains(&emotion) {
+                    parts.push(item(emotion.label(), Action::Emote(emotion)));
+                } else {
+                    parts.push(Part::Note(format!("{} · unavailable", emotion.label())));
+                }
+            }
+            parts.push(Part::Line);
+        }
         parts.push(item("Hide", Action::Hide));
         parts.push(item("Quit", Action::Quit));
 
@@ -322,30 +339,36 @@ impl Menu {
 mod tests {
     use super::*;
 
-    fn layout(installer: bool, reminders: bool) -> Layout {
-        Layout::new(Content {
+    fn content(installer: bool, reminders: bool) -> Content {
+        Content {
             pet: "Pip".into(),
             greeting: "Hi".into(),
             sessions: Vec::new(),
             installer,
             reminders,
             wander: true,
-        })
+            emotions: None,
+        }
     }
 
     #[test]
     fn disabled_features_are_not_offered() {
         let has = |l: &Layout, a: Action| l.hits.iter().any(|(_, x)| *x == a);
-        let all = layout(true, true);
+        let all = Layout::new(content(true, true));
         assert!(has(&all, Action::Settings("get")) && has(&all, Action::RemindIn(5)));
-        let none = layout(false, false);
+        let none = Layout::new(content(false, false));
         assert!(!has(&none, Action::Settings("get")) && !has(&none, Action::RemindIn(5)));
         assert!(has(&none, Action::Settings("general")) && has(&none, Action::Quit));
     }
 
     #[test]
     fn clickable_areas_are_inside_and_do_not_overlap() {
-        let layout = layout(true, true);
+        let layout = Layout::new(Content {
+            emotions: Some(vec![Emotion::Happiness, Emotion::Surprise]),
+            ..content(true, true)
+        });
+        assert!(layout.hits.iter().any(|(_, a)| *a == Action::Emote(Emotion::Happiness)));
+        assert!(!layout.hits.iter().any(|(_, a)| *a == Action::Emote(Emotion::Disgust)));
         for (i, (a, _)) in layout.hits.iter().enumerate() {
             assert!(a.right() <= layout.size.0 as f32 && a.bottom() <= layout.size.1 as f32);
             let centre = ((a.left() + a.right()) / 2.0, (a.top() + a.bottom()) / 2.0);

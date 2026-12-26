@@ -16,7 +16,12 @@ use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{anim::Anim, paths, reminders::Repeat, sessions::AgentEvent};
+use crate::{
+    anim::{Anim, Emotion},
+    paths,
+    reminders::Repeat,
+    sessions::AgentEvent,
+};
 
 const MAX_REQUEST: u64 = 64 * 1024;
 
@@ -31,6 +36,9 @@ pub enum Request {
     },
     React {
         anim: Anim,
+    },
+    BrowserEmotion {
+        emotion: Emotion,
     },
     /// Settings or pets changed on disk.
     Reload,

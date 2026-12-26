@@ -197,7 +197,7 @@ pub fn bake(client: &Client, clips: &[(String, String)]) -> Result<(RgbaImage, L
         let frames_ms = frames.iter().map(|(_, ms)| *ms).collect();
         tracks.insert(anim, Track { row: row as u32, frames_ms });
     }
-    Ok((sheet, Layout { columns: BAKED_FRAMES as u32, rows: layout_rows, tracks }))
+    Ok((sheet, Layout { columns: BAKED_FRAMES as u32, rows: layout_rows, tracks, emotions: None }))
 }
 
 /// Picks evenly spaced frames and fits each into the bottom of a cell.

@@ -3,14 +3,14 @@
 use std::{path::PathBuf, process::ExitCode};
 
 use anyhow::{Context, Result, bail, ensure};
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use petd::{
     anim::Anim,
     config::Config,
     install,
     integrations::{self, AgentId, HookStatus},
     ipc::{self, Request},
-    pets,
+    paths, pets,
     reminders::{self, Reminder, Repeat},
     sessions::{AgentEvent, EventKind},
     settings,
@@ -46,6 +46,8 @@ enum Command {
     Say { text: String },
     /// Play an animation, such as waving or jumping
     React { animation: Anim },
+    /// Register the installed native host for a specific browser extension ID
+    BrowserHost { browser: Browser, extension_id: String },
     /// Set a reminder: petd remind 10m "Tea is ready"
     Remind {
         /// "10m", "1h30m", "15:30" or "9am"
@@ -77,6 +79,12 @@ enum Command {
     /// Called by Claude Code and Codex
     #[command(hide = true)]
     Hook { agent: String },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Browser {
+    Chromium,
+    Chrome,
 }
 
 #[derive(Subcommand)]
@@ -178,9 +186,40 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Some(Command::Quit) => Request::Quit,
         Some(Command::Say { text }) => Request::Say { text },
         Some(Command::React { animation }) => Request::React { anim: animation },
+        Some(Command::BrowserHost { browser, extension_id }) => {
+            register_browser_host(browser, &extension_id)?;
+            return Ok(ExitCode::SUCCESS);
+        }
     };
     ipc::call(&request)?;
     Ok(ExitCode::SUCCESS)
+}
+
+fn register_browser_host(browser: Browser, extension_id: &str) -> Result<()> {
+    ensure!(
+        extension_id.len() == 32 && extension_id.bytes().all(|b| (b'a'..=b'p').contains(&b)),
+        "expected the 32-letter extension ID from the browser's extensions page"
+    );
+    let host = paths::own_binary()?.with_file_name("petd-browser-host");
+    let host = host.canonicalize().context("install petd-browser-host alongside petd first")?;
+    ensure!(host.is_file(), "petd-browser-host must be an executable file");
+    let host = host.to_str().context("the native host path must be valid UTF-8")?;
+    let config_dir = match browser {
+        Browser::Chromium => "chromium",
+        Browser::Chrome => "google-chrome",
+    };
+    let path =
+        paths::config_home().join(config_dir).join("NativeMessagingHosts/dev.petd.emotions.json");
+    let manifest = serde_json::json!({
+        "name": "dev.petd.emotions",
+        "description": "petd emotion requests",
+        "path": host,
+        "type": "stdio",
+        "allowed_origins": [format!("chrome-extension://{extension_id}/")],
+    });
+    paths::write_atomic(&path, &serde_json::to_vec_pretty(&manifest)?)?;
+    println!("Registered petd native host at {}", path.display());
+    Ok(())
 }
 
 /// Tells a running pet to pick up changed files.

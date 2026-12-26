@@ -1,13 +1,13 @@
 //! Sprite frames, scaled to exactly the pixels they will cover.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use anyhow::Result;
 use image::{RgbaImage, imageops};
 use tiny_skia::{IntSize, Pixmap};
 
 use crate::{
-    anim::{Anim, CELL_H, CELL_W},
+    anim::{Anim, CELL_H, CELL_W, Emotion},
     pets,
 };
 
@@ -17,6 +17,7 @@ const BLOCK: u32 = 8;
 pub struct Sprites {
     pub name: String,
     clips: HashMap<Anim, Vec<(RgbaImage, u32)>>,
+    emotions: BTreeMap<Emotion, Anim>,
     scaled: HashMap<(Anim, usize), Pixmap>,
     scaled_size: (u32, u32),
 }
@@ -33,7 +34,24 @@ impl Sprites {
             }
         }
         anyhow::ensure!(clips.contains_key(&Anim::Idle), "pet {id:?} has no idle animation");
-        Ok(Self { name: manifest.name, clips, scaled: HashMap::new(), scaled_size: (0, 0) })
+        let emotions = Emotion::ALL
+            .into_iter()
+            .filter_map(|emotion| {
+                manifest.layout.emotion_animation(emotion).map(|anim| (emotion, anim))
+            })
+            .filter(|(_, anim)| clips.contains_key(anim))
+            .collect();
+        Ok(Self {
+            name: manifest.name,
+            clips,
+            emotions,
+            scaled: HashMap::new(),
+            scaled_size: (0, 0),
+        })
+    }
+
+    pub fn emotion_animation(&self, emotion: Emotion) -> Option<Anim> {
+        self.emotions.get(&emotion).copied()
     }
 
     /// Falls back to idle for animations this pet does not have.

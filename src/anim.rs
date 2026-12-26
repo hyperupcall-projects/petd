@@ -15,6 +15,44 @@ pub const COLUMNS: u32 = 8;
 pub const ROWS_V1: u32 = 9;
 pub const ROWS_V2: u32 = 11;
 
+/// An expression requested by a person or a website.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Emotion {
+    Happiness,
+    Sadness,
+    Fear,
+    Anger,
+    Surprise,
+    Disgust,
+}
+
+impl Emotion {
+    pub const ALL: [Self; 6] =
+        [Self::Happiness, Self::Sadness, Self::Fear, Self::Anger, Self::Surprise, Self::Disgust];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Happiness => "Happiness",
+            Self::Sadness => "Sadness",
+            Self::Fear => "Fear",
+            Self::Anger => "Anger",
+            Self::Surprise => "Surprise",
+            Self::Disgust => "Disgust",
+        }
+    }
+
+    fn default_animation(self) -> Option<Anim> {
+        match self {
+            Self::Happiness => Some(Anim::Waving),
+            Self::Sadness => Some(Anim::Failed),
+            Self::Fear => Some(Anim::Waiting),
+            Self::Surprise => Some(Anim::Jumping),
+            Self::Anger | Self::Disgust => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Anim {
@@ -86,6 +124,9 @@ pub struct Layout {
     pub columns: u32,
     pub rows: u32,
     pub tracks: BTreeMap<Anim, Track>,
+    /// When supplied, this map describes all of the pet's supported emotions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emotions: Option<BTreeMap<Emotion, Anim>>,
 }
 
 impl Layout {
@@ -104,7 +145,14 @@ impl Layout {
             };
             (anim, Track { row: row as u32, frames_ms })
         });
-        Self { columns: COLUMNS, rows, tracks: tracks.collect() }
+        Self { columns: COLUMNS, rows, tracks: tracks.collect(), emotions: None }
+    }
+
+    pub fn emotion_animation(&self, emotion: Emotion) -> Option<Anim> {
+        match &self.emotions {
+            Some(emotions) => emotions.get(&emotion).copied(),
+            None => emotion.default_animation(),
+        }
     }
 
     pub fn size(&self) -> (u32, u32) {

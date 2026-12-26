@@ -9,7 +9,7 @@ use super::{
     text::{Font, Text, extent},
 };
 use crate::{
-    anim::Emotion,
+    anim::Mood,
     sessions::{Status, Summary, source_name},
 };
 
@@ -24,7 +24,7 @@ pub enum Action {
     Settings(&'static str),
     ToggleWander,
     RemindIn(u32),
-    Emote(Emotion),
+    SetMood(Mood),
     Show,
     Hide,
     Quit,
@@ -68,7 +68,7 @@ pub struct Content {
     pub reminders: bool,
     pub wander: bool,
     /// Present on right click, with the expressions the current pet supports.
-    pub emotions: Option<Vec<Emotion>>,
+    pub moods: Option<Vec<Mood>>,
 }
 
 pub struct Menu {
@@ -103,7 +103,7 @@ impl Layout {
             });
             parts.push(item("Reminders…", Action::Settings("reminders")));
         }
-        if content.emotions.is_none() {
+        if content.moods.is_none() {
             parts.push(item("Change pet…", Action::Settings("pets")));
             if content.installer {
                 parts.push(item("Pet Search…", Action::Settings("get")));
@@ -116,13 +116,13 @@ impl Layout {
         }
         parts.push(item("Settings…", Action::Settings("general")));
         parts.push(Part::Line);
-        if let Some(supported) = content.emotions {
-            parts.push(Part::Note("Temporary emotion".into()));
-            for emotion in Emotion::ALL {
-                if supported.contains(&emotion) {
-                    parts.push(item(emotion.label(), Action::Emote(emotion)));
+        if let Some(supported) = content.moods {
+            parts.push(Part::Note("Temporary mood".into()));
+            for mood in Mood::ALL {
+                if supported.contains(&mood) {
+                    parts.push(item(mood.label(), Action::SetMood(mood)));
                 } else {
-                    parts.push(Part::Note(format!("{} · unavailable", emotion.label())));
+                    parts.push(Part::Note(format!("{} · unavailable", mood.label())));
                 }
             }
             parts.push(Part::Line);
@@ -349,7 +349,7 @@ mod tests {
             installer,
             reminders,
             wander: true,
-            emotions: None,
+            moods: None,
         }
     }
 
@@ -366,10 +366,8 @@ mod tests {
     #[test]
     fn pet_management_actions_are_only_on_left_click() {
         let left = Layout::new(content(true, true));
-        let right = Layout::new(Content {
-            emotions: Some(vec![Emotion::Happiness]),
-            ..content(true, true)
-        });
+        let right =
+            Layout::new(Content { moods: Some(vec![Mood::Happiness]), ..content(true, true) });
         for action in [Action::Settings("pets"), Action::Settings("get"), Action::ToggleWander] {
             assert!(left.hits.iter().any(|(_, item)| *item == action));
             assert!(!right.hits.iter().any(|(_, item)| *item == action));
@@ -380,11 +378,11 @@ mod tests {
     #[test]
     fn clickable_areas_are_inside_and_do_not_overlap() {
         let layout = Layout::new(Content {
-            emotions: Some(vec![Emotion::Happiness, Emotion::Surprise]),
+            moods: Some(vec![Mood::Happiness, Mood::Surprise]),
             ..content(true, true)
         });
-        assert!(layout.hits.iter().any(|(_, a)| *a == Action::Emote(Emotion::Happiness)));
-        assert!(!layout.hits.iter().any(|(_, a)| *a == Action::Emote(Emotion::Disgust)));
+        assert!(layout.hits.iter().any(|(_, a)| *a == Action::SetMood(Mood::Happiness)));
+        assert!(!layout.hits.iter().any(|(_, a)| *a == Action::SetMood(Mood::Disgust)));
         for (i, (a, _)) in layout.hits.iter().enumerate() {
             assert!(a.right() <= layout.size.0 as f32 && a.bottom() <= layout.size.1 as f32);
             let centre = ((a.left() + a.right()) / 2.0, (a.top() + a.bottom()) / 2.0);

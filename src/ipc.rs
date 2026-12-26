@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    anim::{Anim, Emotion},
+    anim::{Anim, Mood},
     paths,
     reminders::Repeat,
     sessions::AgentEvent,
@@ -37,8 +37,10 @@ pub enum Request {
     React {
         anim: Anim,
     },
-    BrowserEmotion {
-        emotion: Emotion,
+    #[serde(alias = "browser_emotion")]
+    BrowserMood {
+        #[serde(alias = "emotion")]
+        mood: Mood,
     },
     /// Settings or pets changed on disk.
     Reload,

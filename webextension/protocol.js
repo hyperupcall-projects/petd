@@ -1,6 +1,6 @@
 // Shared by the service worker and the isolated content script.
 (() => {
-  const emotions = new Set(["happiness", "sadness", "fear", "anger", "surprise", "disgust"]);
+  const moods = new Set(["happiness", "sadness", "fear", "anger", "surprise", "disgust"]);
 
   globalThis.petdProtocol ??= Object.freeze({
     origin(url) {
@@ -15,14 +15,10 @@
       }
       return null;
     },
-    emotion(message) {
-      if (
-        message && typeof message === "object" &&
-        Object.keys(message).length === 2 && message.type === "petd:emotion" &&
-        emotions.has(message.emotion)
-      ) {
-        return message.emotion;
-      }
+    mood(message) {
+      if (!message || typeof message !== "object" || Object.keys(message).length !== 2) return null;
+      if (message.type === "petd:mood" && moods.has(message.mood)) return message.mood;
+      if (message.type === "petd:emotion" && moods.has(message.emotion)) return message.emotion;
       return null;
     },
   });

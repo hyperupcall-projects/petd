@@ -17,7 +17,7 @@ use image::{ImageFormat, RgbaImage, codecs::webp::WebPEncoder};
 use serde::Deserialize;
 
 use crate::{
-    anim::{Anim, CELL_H, CELL_W, COLUMNS, Emotion, Layout, ROWS_V1, ROWS_V2},
+    anim::{Anim, CELL_H, CELL_W, COLUMNS, Layout, Mood, ROWS_V1, ROWS_V2},
     paths,
     pets::{self, MANIFEST_FILE, Manifest, SHEET_FILE, THUMB_FILE},
 };
@@ -43,7 +43,7 @@ pub fn codex_sheet(details: &Details, bytes: &[u8]) -> Result<Manifest> {
 fn import_codex_sheet(
     details: &Details,
     bytes: &[u8],
-    emotions: Option<std::collections::BTreeMap<Emotion, Anim>>,
+    moods: Option<std::collections::BTreeMap<Mood, Anim>>,
 ) -> Result<Manifest> {
     ensure!(bytes.len() as u64 <= MAX_SHEET_BYTES, "the sprite sheet is too large");
     // Check the size from the header before spending memory on the pixels.
@@ -55,7 +55,7 @@ fn import_codex_sheet(
     };
     let sheet = pets::decode(bytes, 64 * 1024 * 1024)?;
     let mut layout = Layout::codex(rows);
-    layout.emotions = emotions;
+    layout.moods = moods;
     image(details, &sheet, layout)
 }
 
@@ -154,7 +154,8 @@ pub struct ForeignManifest {
     #[serde(default)]
     pub description: String,
     pub spritesheet_path: Option<String>,
-    pub petd_emotions: Option<std::collections::BTreeMap<Emotion, Anim>>,
+    #[serde(alias = "petdEmotions")]
+    pub petd_moods: Option<std::collections::BTreeMap<Mood, Anim>>,
 }
 
 /// Imports a pet folder in the Codex format, such as one made by hatch-pet.
@@ -180,7 +181,7 @@ pub fn local_folder(folder: &Path) -> Result<Manifest> {
             source: "Local folder",
         },
         &read_local(&sheet, MAX_SHEET_BYTES)?,
-        foreign.petd_emotions,
+        foreign.petd_moods,
     )
 }
 

@@ -7,7 +7,7 @@ use image::{RgbaImage, imageops};
 use tiny_skia::{IntSize, Pixmap};
 
 use crate::{
-    anim::{Anim, CELL_H, CELL_W, Emotion},
+    anim::{Anim, CELL_H, CELL_W, Mood},
     pets,
 };
 
@@ -17,7 +17,7 @@ const BLOCK: u32 = 8;
 pub struct Sprites {
     pub name: String,
     clips: HashMap<Anim, Vec<(RgbaImage, u32)>>,
-    emotions: BTreeMap<Emotion, Anim>,
+    moods: BTreeMap<Mood, Anim>,
     scaled: HashMap<(Anim, usize), Pixmap>,
     scaled_size: (u32, u32),
 }
@@ -34,24 +34,16 @@ impl Sprites {
             }
         }
         anyhow::ensure!(clips.contains_key(&Anim::Idle), "pet {id:?} has no idle animation");
-        let emotions = Emotion::ALL
+        let moods = Mood::ALL
             .into_iter()
-            .filter_map(|emotion| {
-                manifest.layout.emotion_animation(emotion).map(|anim| (emotion, anim))
-            })
+            .filter_map(|mood| manifest.layout.mood_animation(mood).map(|anim| (mood, anim)))
             .filter(|(_, anim)| clips.contains_key(anim))
             .collect();
-        Ok(Self {
-            name: manifest.name,
-            clips,
-            emotions,
-            scaled: HashMap::new(),
-            scaled_size: (0, 0),
-        })
+        Ok(Self { name: manifest.name, clips, moods, scaled: HashMap::new(), scaled_size: (0, 0) })
     }
 
-    pub fn emotion_animation(&self, emotion: Emotion) -> Option<Anim> {
-        self.emotions.get(&emotion).copied()
+    pub fn mood_animation(&self, mood: Mood) -> Option<Anim> {
+        self.moods.get(&mood).copied()
     }
 
     /// Falls back to idle for animations this pet does not have.

@@ -30,13 +30,13 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     !sender.tab?.active || !origin || sender.origin !== origin
   ) return;
 
-  const emotion = petdProtocol.emotion(message);
+  const mood = petdProtocol.mood(message);
   const now = Date.now();
-  if (!emotion || sending || now < nextRequest) return;
+  if (!mood || sending || now < nextRequest) return;
 
   sending = true;
   nextRequest = now + 2000;
-  chrome.runtime.sendNativeMessage(HOST, { emotion })
+  chrome.runtime.sendNativeMessage(HOST, { mood })
     .catch(() => {})
     .finally(() => { sending = false; });
 });

@@ -45,7 +45,7 @@ use wayland_client::{
 use wayland_protocols::xdg::shell::client::xdg_positioner;
 
 use crate::{
-    anim::{Anim, CELL_H, CELL_W, Emotion},
+    anim::{Anim, CELL_H, CELL_W, Mood},
     config::{Agent, Config},
     integrations::notifications::{Notification, Notifier},
     ipc::{self, Call, Request},
@@ -70,8 +70,8 @@ const HEART_LIFE: f32 = 1.3;
 /// How often we compare reminders with the wall clock. Timers do not advance
 /// while the computer sleeps, so we cannot simply sleep until one is due.
 const CLOCK_TICK: Duration = Duration::from_secs(15);
-const EMOTION_DURATION: Duration = Duration::from_secs(3);
-const BROWSER_EMOTION_COOLDOWN: Duration = Duration::from_secs(10);
+const MOOD_DURATION: Duration = Duration::from_secs(3);
+const BROWSER_MOOD_COOLDOWN: Duration = Duration::from_secs(10);
 
 /// The pet starts this far from the right edge, because notifications pop up in
 /// the corner and would cover it.
@@ -118,15 +118,15 @@ struct Player {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum EmotionSource {
+enum MoodSource {
     Menu,
     Browser,
 }
 
 struct Expression {
-    emotion: Emotion,
+    mood: Mood,
     anim: Anim,
-    source: EmotionSource,
+    source: MoodSource,
     until: Instant,
 }
 
@@ -191,7 +191,7 @@ pub struct App {
     player: Player,
     one_shot: Option<(Anim, u32)>,
     expression: Option<Expression>,
-    next_browser_emotion: Instant,
+    next_browser_mood: Instant,
     facing_right: bool,
     hearts: Vec<Heart>,
     press: Option<Press>,
@@ -277,7 +277,7 @@ pub fn run() -> Result<()> {
         player: Player { anim: Anim::Idle, frame: 0, next: now },
         one_shot: Some((Anim::Waving, 2)),
         expression: None,
-        next_browser_emotion: now,
+        next_browser_mood: now,
         facing_right: false,
         hearts: Vec::new(),
         press: None,
@@ -383,8 +383,8 @@ impl App {
             }
             Request::Say { text } => self.say(text, ""),
             Request::React { anim } => self.one_shot = Some((*anim, 2)),
-            Request::BrowserEmotion { emotion } => {
-                return Ok(Value::Bool(self.express(*emotion, EmotionSource::Browser, now)));
+            Request::BrowserMood { mood } => {
+                return Ok(Value::Bool(self.set_mood(*mood, MoodSource::Browser, now)));
             }
             Request::Reload => self.reload()?,
             Request::Show => self.act(Action::Show),
@@ -410,7 +410,7 @@ impl App {
             "pet": self.sprites.name,
             "visible": self.visible,
             "animation": self.player.anim,
-            "emotion": self.expression.as_ref().map(|expression| expression.emotion),
+            "mood": self.expression.as_ref().map(|expression| expression.mood),
             "status": self.overall(),
             "sessions": self.sessions.summaries(),
             "position": self.position,
@@ -424,8 +424,8 @@ impl App {
         self.menu = None;
         match action {
             Action::Settings(tab) => self.open_settings(tab),
-            Action::Emote(emotion) => {
-                self.express(emotion, EmotionSource::Menu, Instant::now());
+            Action::SetMood(mood) => {
+                self.set_mood(mood, MoodSource::Menu, Instant::now());
             }
             Action::ToggleWander => {
                 let enabled = !self.config.wander.enabled;
@@ -1042,10 +1042,10 @@ impl App {
             installer: self.config.installer.enabled,
             reminders: self.config.reminders.enabled,
             wander: self.config.wander.enabled,
-            emotions: right_click.then(|| {
-                Emotion::ALL
+            moods: right_click.then(|| {
+                Mood::ALL
                     .into_iter()
-                    .filter(|&emotion| self.sprites.emotion_animation(emotion).is_some())
+                    .filter(|&mood| self.sprites.mood_animation(mood).is_some())
                     .collect()
             }),
         });
@@ -1134,7 +1134,7 @@ impl App {
         let mut wake = self.next_clock;
         if let Some(expression) = &self.expression {
             if now >= expression.until
-                || (expression.source == EmotionSource::Browser && !self.can_show_browser_emotion())
+                || (expression.source == MoodSource::Browser && !self.can_show_browser_mood())
             {
                 self.expression = None;
             } else {
@@ -1242,7 +1242,7 @@ impl App {
         }
     }
 
-    fn can_show_browser_emotion(&self) -> bool {
+    fn can_show_browser_mood(&self) -> bool {
         self.visible
             && self.pet.is_some()
             && self.menu.is_none()
@@ -1252,20 +1252,20 @@ impl App {
             && self.overall() == Status::Idle
     }
 
-    fn express(&mut self, emotion: Emotion, source: EmotionSource, now: Instant) -> bool {
-        let Some(anim) = self.sprites.emotion_animation(emotion) else { return false };
-        if source == EmotionSource::Browser {
-            if now < self.next_browser_emotion
+    fn set_mood(&mut self, mood: Mood, source: MoodSource, now: Instant) -> bool {
+        let Some(anim) = self.sprites.mood_animation(mood) else { return false };
+        if source == MoodSource::Browser {
+            if now < self.next_browser_mood
                 || self.expression.is_some()
-                || !self.can_show_browser_emotion()
+                || !self.can_show_browser_mood()
             {
                 return false;
             }
-            self.next_browser_emotion = now + BROWSER_EMOTION_COOLDOWN;
+            self.next_browser_mood = now + BROWSER_MOOD_COOLDOWN;
         } else {
             self.one_shot = None;
         }
-        self.expression = Some(Expression { emotion, anim, source, until: now + EMOTION_DURATION });
+        self.expression = Some(Expression { mood, anim, source, until: now + MOOD_DURATION });
         self.restart_animation();
         true
     }

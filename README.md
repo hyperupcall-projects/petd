@@ -27,9 +27,9 @@ menu*.
 **Click** the pet for some love and a menu. **Drag** it anywhere, also to another
 screen. Click a speech bubble to dismiss it.
 
-**Right-click** the pet to select a temporary emotion. Available expressions
+**Right-click** the pet to select a temporary mood. Available expressions
 depend on the active pet. The [browser extension](webextension/README.md) lets
-you allow a web page to request the same emotions.
+you allow a web page to request the same moods.
 
 ## Integrations
 

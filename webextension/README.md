@@ -1,4 +1,4 @@
-# petd Emotions
+# petd Moods
 
 The Linux Chrome and Chromium extension lets an approved web page request a
 short expression from the running pet.
@@ -20,20 +20,20 @@ short expression from the running pet.
 
 ## Website API
 
-From a top-level HTTPS page, send an emotion to the same window. HTTP is
+From a top-level HTTPS page, send a mood to the same window. HTTP is
 supported on loopback addresses for local development.
 
 ```js
 window.postMessage(
-  { type: "petd:emotion", emotion: "happiness" },
+  { type: "petd:mood", mood: "happiness" },
   window.location.origin,
 );
 ```
 
 The six values are `happiness`, `sadness`, `fear`, `anger`, `surprise`, and
 `disgust`. Requests have no website-visible response. The browser sends only
-the emotion name through Native Messaging. The host accepts one small, typed
-message and forwards that emotion over the daemon's local socket.
+the mood name through Native Messaging. The host accepts one small, typed
+message and forwards that mood over the daemon's local socket.
 
 The pet can express a browser request for up to three seconds. It can ignore
 requests while hidden or busy, while a manual expression is showing, when a
@@ -48,17 +48,17 @@ waiting for fear, and jumping for surprise. Anger and disgust are available
 when a pet supplies a mapping. Any mapping to an absent or blank animation
 is ignored.
 
-For a pet imported from a local folder, optionally put a `petdEmotions`
-object in its `pet.json`. Its keys are the emotion names and its values are
+For a pet imported from a local folder, optionally put a `petdMoods`
+object in its `pet.json`. Its keys are the mood names and its values are
 the names of existing animations in that pet's sheet. When supplied, this
-object defines that pet's full set of supported emotions.
+object defines that pet's full set of supported moods.
 
 ```json
 {
   "id": "my-pet",
   "displayName": "My Pet",
   "spritesheetPath": "spritesheet.webp",
-  "petdEmotions": {
+  "petdMoods": {
     "happiness": "waving",
     "anger": "failed"
   }

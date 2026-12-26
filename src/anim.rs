@@ -18,7 +18,7 @@ pub const ROWS_V2: u32 = 11;
 /// An expression requested by a person or a website.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum Emotion {
+pub enum Mood {
     Happiness,
     Sadness,
     Fear,
@@ -27,7 +27,7 @@ pub enum Emotion {
     Disgust,
 }
 
-impl Emotion {
+impl Mood {
     pub const ALL: [Self; 6] =
         [Self::Happiness, Self::Sadness, Self::Fear, Self::Anger, Self::Surprise, Self::Disgust];
 
@@ -42,7 +42,7 @@ impl Emotion {
         }
     }
 
-    fn default_animation(self) -> Option<Anim> {
+    pub(crate) fn default_animation(self) -> Option<Anim> {
         match self {
             Self::Happiness => Some(Anim::Waving),
             Self::Sadness => Some(Anim::Failed),
@@ -124,9 +124,9 @@ pub struct Layout {
     pub columns: u32,
     pub rows: u32,
     pub tracks: BTreeMap<Anim, Track>,
-    /// When supplied, this map describes all of the pet's supported emotions.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub emotions: Option<BTreeMap<Emotion, Anim>>,
+    /// When supplied, this map describes all of the pet's supported moods.
+    #[serde(default, alias = "emotions", skip_serializing_if = "Option::is_none")]
+    pub moods: Option<BTreeMap<Mood, Anim>>,
 }
 
 impl Layout {
@@ -145,13 +145,13 @@ impl Layout {
             };
             (anim, Track { row: row as u32, frames_ms })
         });
-        Self { columns: COLUMNS, rows, tracks: tracks.collect(), emotions: None }
+        Self { columns: COLUMNS, rows, tracks: tracks.collect(), moods: None }
     }
 
-    pub fn emotion_animation(&self, emotion: Emotion) -> Option<Anim> {
-        match &self.emotions {
-            Some(emotions) => emotions.get(&emotion).copied(),
-            None => emotion.default_animation(),
+    pub fn mood_animation(&self, mood: Mood) -> Option<Anim> {
+        match &self.moods {
+            Some(moods) => moods.get(&mood).copied(),
+            None => mood.default_animation(),
         }
     }
 

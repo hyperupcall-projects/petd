@@ -212,7 +212,7 @@ fn register_browser_host(browser: Browser, extension_id: &str) -> Result<()> {
         paths::config_home().join(config_dir).join("NativeMessagingHosts/dev.petd.emotions.json");
     let manifest = serde_json::json!({
         "name": "dev.petd.emotions",
-        "description": "petd emotion requests",
+        "description": "petd mood requests",
         "path": host,
         "type": "stdio",
         "allowed_origins": [format!("chrome-extension://{extension_id}/")],

@@ -103,15 +103,17 @@ impl Layout {
             });
             parts.push(item("Reminders…", Action::Settings("reminders")));
         }
-        parts.push(item("Change pet…", Action::Settings("pets")));
-        if content.installer {
-            parts.push(item("Pet Search…", Action::Settings("get")));
+        if content.emotions.is_none() {
+            parts.push(item("Change pet…", Action::Settings("pets")));
+            if content.installer {
+                parts.push(item("Pet Search…", Action::Settings("get")));
+            }
+            parts.push(Part::Item {
+                label: "Wander around".into(),
+                checked: Some(content.wander),
+                action: Action::ToggleWander,
+            });
         }
-        parts.push(Part::Item {
-            label: "Wander around".into(),
-            checked: Some(content.wander),
-            action: Action::ToggleWander,
-        });
         parts.push(item("Settings…", Action::Settings("general")));
         parts.push(Part::Line);
         if let Some(supported) = content.emotions {
@@ -359,6 +361,20 @@ mod tests {
         let none = Layout::new(content(false, false));
         assert!(!has(&none, Action::Settings("get")) && !has(&none, Action::RemindIn(5)));
         assert!(has(&none, Action::Settings("general")) && has(&none, Action::Quit));
+    }
+
+    #[test]
+    fn pet_management_actions_are_only_on_left_click() {
+        let left = Layout::new(content(true, true));
+        let right = Layout::new(Content {
+            emotions: Some(vec![Emotion::Happiness]),
+            ..content(true, true)
+        });
+        for action in [Action::Settings("pets"), Action::Settings("get"), Action::ToggleWander] {
+            assert!(left.hits.iter().any(|(_, item)| *item == action));
+            assert!(!right.hits.iter().any(|(_, item)| *item == action));
+        }
+        assert!(right.hits.iter().any(|(_, item)| *item == Action::Settings("general")));
     }
 
     #[test]
